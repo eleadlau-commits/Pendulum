@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Foucault Pendulum Explorer</title>
+<meta name="description" content="Explore the Foucault pendulum through its exact equations of motion: switch each force term on and off and watch what changes.">
+<link rel="stylesheet" href="css/style.css">
+<script src="https://cdn.jsdelivr.net/npm/functor-js@0.1.0/functor.js" data-auto="false"></script>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>Foucault Pendulum Explorer</h1>
+    <p class="sub">The exact equations of motion, integrated live. Switch each force term on or off and see what it does.</p>
+  </div>
+  <nav><a href="#model">The model</a></nav>
+</header>
+
+<main class="layout">
+  <section class="stage">
+    <div class="viewbar">
+      <div class="seg" role="tablist" aria-label="View">
+        <button data-view="lab" class="on" title="Seen by someone standing in the building">Lab</button>
+        <button data-view="turn" title="Camera turns with the vertical part of the Earth's spin">Floor turning</button>
+        <button data-view="globe" title="The Earth from space">Globe</button>
+      </div>
+      <div class="seg" id="camSeg" aria-label="Camera">
+        <button data-cam="whole">Whole</button>
+        <button data-cam="floor" class="on">Floor</button>
+        <button data-cam="top">Top</button>
+      </div>
+      <label class="chk"><input type="checkbox" id="showArrows" checked> Force arrows</label>
+      <label class="chk"><input type="checkbox" id="showGhost" checked> Comparison run</label>
+      <label class="chk" id="spaceWrap" hidden><input type="checkbox" id="spaceFrame" checked> Space frame (Earth turns)</label>
+    </div>
+    <div class="canvasWrap">
+      <canvas id="view"></canvas>
+      <div class="hud" id="hud"></div>
+      <div class="legend" id="legend"></div>
+    </div>
+  </section>
+
+  <aside class="panel">
+    <div class="card">
+      <h2>Run</h2>
+      <div class="row">
+        <button id="play" class="primary">Pause</button>
+        <button id="reset">Restart</button>
+      </div>
+      <label>Speed-up
+        <select id="speed">
+          <option value="1">1× (real time)</option>
+          <option value="10">10×</option>
+          <option value="100">100×</option>
+          <option value="1000" selected>1000×</option>
+          <option value="3000">3000×</option>
+          <option value="10000">10000×</option>
+        </select>
+      </label>
+      <p class="note">Speeding up only runs the clock faster. The equations and Ω are untouched.</p>
+    </div>
+
+    <div class="card">
+      <h2>Place and pendulum</h2>
+      <label>Preset
+        <select id="preset">
+          <option value="paris" selected>Panthéon, Paris (48.85° N, 67 m)</option>
+          <option value="pole">North Pole (90° N, 67 m)</option>
+          <option value="equator">Equator (0°, 67 m)</option>
+          <option value="sydney">Sydney (33.87° S, 67 m)</option>
+          <option value="short">Lab demo (48.85° N, 2 m)</option>
+          <option value="custom">Custom</option>
+        </select>
+      </label>
+      <label>Latitude λ <output id="latOut"></output>
+        <input type="range" id="lat" min="-90" max="90" step="0.01" value="48.846">
+      </label>
+      <label>Length L (m) <output id="LOut"></output>
+        <input type="range" id="L" min="1" max="120" step="0.5" value="67">
+      </label>
+      <label>Amplitude A (m) <output id="AOut"></output>
+        <input type="range" id="A" min="0.05" max="30" step="0.05" value="3">
+      </label>
+      <label>Start
+        <select id="kind">
+          <option value="release" selected>Released from rest</option>
+          <option value="push">Pushed through the centre</option>
+          <option value="conicalCW">Bravais: conical, clockwise</option>
+          <option value="conicalCCW">Bravais: conical, anticlockwise</option>
+        </select>
+      </label>
+      <label>Starting direction (compass bearing) <output id="bearOut"></output>
+        <input type="range" id="bear" min="0" max="179" step="1" value="0">
+      </label>
+      <div class="two">
+        <label>g (m/s²)<input type="number" id="g" value="9.81" step="0.001"></label>
+        <label>Earth's spin Ω
+          <select id="omega">
+            <option value="sidereal" selected>Sidereal day</option>
+            <option value="solar">Solar day (brief)</option>
+          </select>
+        </label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Force terms</h2>
+      <p class="note">Two runs start together. Each column switches a term on or off for that run only.</p>
+      <div class="two">
+        <label>Main run<select id="mainModel"></select></label>
+        <label>Comparison run<select id="ghostModel"></select></label>
+      </div>
+      <table class="terms" id="terms">
+        <thead><tr><th>#</th><th>Term</th><th title="Main run">Main</th><th title="Comparison run">Comp.</th><th>Now (m/s²)</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <label>Friction law ④
+        <select id="friction">
+          <option value="none" selected>None</option>
+          <option value="linear">Stokes, linear</option>
+          <option value="quadIso">Quadratic, isotropic</option>
+          <option value="quadComp">Quadratic, per component (brief)</option>
+        </select>
+      </label>
+      <label>γ/m <span class="unit" id="gammaUnit"></span><output id="gamOut"></output>
+        <input type="range" id="gam" min="-8" max="-1" step="0.05" value="-5">
+      </label>
+      <p class="note" id="fricFormula"></p>
+    </div>
+  </aside>
+
+  <section class="readouts" id="readouts"></section>
+
+  <section class="charts">
+    <figure class="chart"><figcaption>Swing direction (compass bearing, unwrapped) against time</figcaption><canvas id="chPlane"></canvas></figure>
+    <figure class="chart"><figcaption>Jacobi integral drift, as a fraction of the swing energy g A²/(2L)</figcaption><canvas id="chJac"></canvas></figure>
+    <figure class="chart"><figcaption>Distance between the two bobs</figcaption><canvas id="chSep"></canvas></figure>
+  </section>
+
+  <section class="model" id="model">
+    <h2>The model</h2>
+    <p>Everything on this page comes from one set of equations, derived from Newton's law in the frame of the Earth's centre, with nothing dropped. They are integrated live in your browser.</p>
+
+    <h3>Axes</h3>
+    <p>The origin is at the pivot. <fn-math>x</fn-math> points south, <fn-math>y</fn-math> east and <fn-math>z</fn-math> away from the Earth's centre. The bob hangs below the pivot, so <fn-math>z = -sqrt(L^2 - x^2 - y^2)</fn-math> and <fn-math>z.dot = -frac(x x.dot + y y.dot, z)</fn-math>. The co-latitude is <fn-math>sigma = 90 degree - lambda</fn-math>.</p>
+
+    <h3>The equations being integrated</h3>
+    <div class="eq"><fn-math display>x.ddot = frac(1, L^2) [(L^2 - x^2) E_x - x y E_y - x z E_z + frac(x, z^2) K]</fn-math>
+    <fn-math display>y.ddot = frac(1, L^2) [(L^2 - y^2) E_y - x y E_x - y z E_z + frac(y, z^2) K]</fn-math>
+    <fn-math display>K = (x.dot y - y.dot x)^2 - L^2 (x.dot^2 + y.dot^2)</fn-math></div>
+    <p>Here <fn-math>E.arrow</fn-math> is every force per unit mass except the tension. The tension has already been eliminated using the constraint <fn-math>x^2 + y^2 + z^2 = L^2</fn-math>.</p>
+
+    <h3>The force terms</h3>
+    <div class="eq"><fn-math display>E.arrow = frac(f.arrow, m) + (0, 0, -g) + (C, 0, 0) + 2 Omega cos sigma (y.dot, -x.dot, 0) + 2 Omega sin sigma (0, -z.dot, y.dot) + c(stack(triangle.small, x))</fn-math></div>
+    <table class="tt">
+      <tr><td style="color:var(--t1)">①</td><td>gravity</td><td><fn-math>(0, 0, -g)</fn-math></td></tr>
+      <tr><td style="color:var(--t2)">②</td><td>constant centrifugal, horizontal part</td><td><fn-math>(C, 0, 0), quad C = Omega^2 abs(o.arrow) sin sigma cos sigma</fn-math></td></tr>
+      <tr><td style="color:var(--t4)">④</td><td>friction</td><td><fn-math>frac(f.arrow, m)</fn-math>, law chosen in the panel</td></tr>
+      <tr><td style="color:var(--t5a)">⑤a</td><td>Coriolis, vertical part of Ω</td><td><fn-math>2 Omega cos sigma (y.dot, -x.dot, 0)</fn-math></td></tr>
+      <tr><td style="color:var(--t5b)">⑤b</td><td>Coriolis, horizontal part of Ω</td><td><fn-math>2 Omega sin sigma (0, -z.dot, y.dot)</fn-math></td></tr>
+      <tr><td style="color:var(--t6)">⑥</td><td>centrifugal about the pivot</td><td><fn-math>Omega^2 (cos^2 sigma thin x + sin sigma cos sigma thin z, y, sin sigma cos sigma thin x + sin^2 sigma thin z)</fn-math></td></tr>
+    </table>
+    <p>③, the tension, is not in <fn-math>E.arrow</fn-math>. It is what the equations above add to <fn-math>E.arrow</fn-math> to keep the bob on the sphere: <fn-math>frac(T.arrow, m) = -frac(stack(triangle.small, x), L^2) (stack(triangle.small, x) cdot E.arrow + abs(v.arrow)^2)</fn-math>.</p>
+
+    <h3>Why the switches act on E only</h3>
+    <p>Switching a term off asks "what if this force did not exist?". The string must still hold the bob, so the term is removed from <fn-math>E.arrow</fn-math> and the tension is recomputed from what is left. That keeps the bob exactly on the sphere whatever is switched off. Deleting a piece of the final <fn-math>x.ddot</fn-math> expression instead would also delete part of the string's pull, so the result would no longer describe a bob on a string.</p>
+
+    <h3>The two other models</h3>
+    <p><b>Equation (5)</b>, the brief's small-swing equation, keeps the restoring term, ⑤a and ②: <fn-math>x.ddot = -frac(g, L) x + 2 Omega cos sigma thin y.dot + C</fn-math>, <fn-math>y.ddot = -frac(g, L) y - 2 Omega cos sigma thin x.dot</fn-math>. ⑤b and ⑥ are not in it, so their switches are greyed out for it.</p>
+    <p><b>The brief's equation (4) as printed</b> uses the same <fn-math>E.arrow</fn-math> with the prefactor <fn-math>frac(1, L^2 + x^2 + y^2)</fn-math> and coefficients <fn-math>(L^2 + y^2 - x^2)</fn-math> and <fn-math>2 x y</fn-math>. It is here so you can watch it lose energy. With no spin and no friction it does not reduce to equation (3).</p>
+
+    <h3>The accuracy check</h3>
+    <p>With no friction the Jacobi integral is conserved, because the Coriolis terms do no work and ①, ② and ⑥ have potentials:</p>
+    <div class="eq"><fn-math display>J = frac(1, 2) abs(v.arrow)^2 + g z - C x - frac(Omega^2, 2) abs(stack(triangle.small, x)_perp)^2</fn-math></div>
+    <p>where <fn-math>stack(triangle.small, x)_perp</fn-math> is the part of <fn-math>stack(triangle.small, x)</fn-math> perpendicular to the spin axis. A term that is switched off also leaves <fn-math>J</fn-math>. For the exact model, any drift is integration error, and it stays below about <fn-math>10^(-8)</fn-math> of the swing energy. For equation (5) the matching quantity is <fn-math>frac(1, 2) (x.dot^2 + y.dot^2) + frac(g, 2 L) (x^2 + y^2) - C x</fn-math>.</p>
+
+    <h3>Choices, and why</h3>
+    <ul>
+      <li><b>Speed-up, not a bigger Ω.</b> Making Ω larger would also make ⑥ grow as <fn-math>Omega^2</fn-math>, so it would no longer be the Earth. Speeding up the clock leaves the physics untouched.</li>
+      <li><b>Integrator.</b> Classical fourth-order Runge–Kutta with step <fn-math>h = min(0.02 "s", T_0 / 800)</fn-math>, where <fn-math>T_0 = 2 pi sqrt(L / g)</fn-math>. The error per period grows like <fn-math>h^4</fn-math>, and this step keeps the Jacobi drift far below every physical effect shown. When the computer cannot keep up with the speed you chose, the clock runs slower and the readout says so; the step is never made larger.</li>
+      <li><b>Measured g is held fixed.</b> <fn-math>g</fn-math> already contains the vertical part of ②, because a plumb line measures it that way. Switching ② off removes only its horizontal, southward part <fn-math>C</fn-math>.</li>
+      <li><b>Ω.</b> The Earth turns once per sidereal day, 86164 s. The brief uses the solar day, 86400 s, which is 0.3% slower. Both are offered.</li>
+      <li><b>Friction</b> uses the velocity relative to the air, which turns with the floor, so the lab velocity <fn-math>(x.dot, y.dot, z.dot)</fn-math> is the right one. The brief's per-component quadratic law depends on the choice of axes; the isotropic one does not.</li>
+      <li><b>Measuring the turning of the swing.</b> At every outermost point of a swing the page records the compass bearing of the bob seen from the rest point. A straight line through the rest point has no head or tail, so bearings are taken modulo 180° and unwrapped. The rate is a least-squares slope over the last 400 such points.</li>
+      <li><b>The floor-turning view</b> turns the camera with the vertical part of Ω, <fn-math>Omega cos sigma</fn-math>. It is not an inertial frame, because the horizontal part <fn-math>Omega sin sigma</fn-math> is still there; it only makes the swing line stand still to first order.</li>
+      <li><b>The force arrows</b> span ten decades (gravity about 10 m/s², ⑥ about 10⁻⁷ m/s²), so their length grows with <fn-math>log_10 abs(a)</fn-math>. The table gives the real sizes.</li>
+    </ul>
+  </section>
+</main>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
