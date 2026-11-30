@@ -198,6 +198,7 @@ function restart(rebuild = true) {
   $('showGhost').disabled = !sim.ghost;
   renderLegend();
   lastUi = 0;
+  showSizeNote();
 }
 
 function stepSim(simSeconds, budgetMs) {
@@ -276,9 +277,40 @@ function readouts() {
     const mag = a ? Math.hypot(...a) : 0;
     const active = key === 't1' || key === 't3' || (p.on[key] && !(key === 't4' && sim.I.friction === 'none'));
     tr.classList.toggle('off', !active);
-    tr.querySelector('.mag').textContent = active ? mag.toExponential(1) : 'off';
+    tr.querySelector('.mag').textContent = active ? fmtSize(mag) : 'off';
   }
 }
+
+// ---------------------------------------------------------------- size units
+// 'abs': m/s^2. 'rest': percentage of g A / L, the horizontal restoring force
+// per unit mass at full swing, the reference used in the approximations
+// tables. 'g': percentage of g. A is the starting amplitude, so the reference
+// stays fixed during a run and a term that shrinks with friction is seen to shrink.
+let sizeMode = 'abs';
+function sizeRef() {
+  if (sizeMode === 'rest') return sim.I.g * sim.I.A / sim.I.L;
+  if (sizeMode === 'g') return sim.I.g;
+  return 1;
+}
+function fmtSize(mag) {
+  if (sizeMode === 'abs') return mag.toExponential(1);
+  const pct = 100 * mag / sizeRef();
+  if (pct >= 0.001) return (pct >= 100 ? Math.round(pct).toString() : pct.toPrecision(2)) + '%';
+  return pct.toExponential(1) + '%';
+}
+function showSizeNote() {
+  $('magHead').textContent = sizeMode === 'abs' ? 'Now (m/s²)' : sizeMode === 'rest' ? 'Now (% of gA/L)' : 'Now (% of g)';
+  const note = $('sizeNote');
+  note.hidden = sizeMode === 'abs';
+  if (sizeMode === 'rest') note.textContent = `Reference: gA/L = ${sizeRef().toPrecision(3)} m/s², the restoring force per unit mass at full swing (A = ${sim.I.A.toFixed(2)} m, the starting amplitude). This is the yardstick in the approximations tables. Sizes are live: velocity terms (④, ⑤a, ⑤b) peak as the bob passes the centre.`;
+  if (sizeMode === 'g') note.textContent = `Reference: g = ${sim.I.g} m/s². Gravity ① and the tension ③ sit near 100% by construction; the horizontal terms are tiny on this scale.`;
+}
+for (const b of document.querySelectorAll('[data-size]')) b.addEventListener('click', () => {
+  sizeMode = b.dataset.size;
+  document.querySelectorAll('[data-size]').forEach(x => x.classList.toggle('on', x === b));
+  showSizeNote();
+  readouts();
+});
 
 function charts() {
   const t = sim.main.t;
