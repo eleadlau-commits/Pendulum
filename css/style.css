@@ -95,3 +95,5 @@ table.terms { width: 100%; border-collapse: collapse; font-size: .82rem; margin-
 @media (max-width: 640px) { .model .tt td:nth-child(2) { display: none; } .model .tt { display: block; overflow-x: auto; } }
 .chk[hidden] { display: none; }
 @media (max-width: 640px) { .legend { font-size: 10.5px; left: 8px; right: 8px; bottom: 8px; max-width: none; padding: 4px 7px; } .hud { font-size: 11px; } }
+.sizeBar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; font-size: .82rem; color: var(--mut); }
+.seg.small button { padding: 3px 8px; font-size: .78rem; }

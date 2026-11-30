@@ -117,8 +117,16 @@
         <label>Main run<select id="mainModel"></select></label>
         <label>Comparison run<select id="ghostModel"></select></label>
       </div>
+      <div class="sizeBar">
+        <span>Show sizes as</span>
+        <div class="seg small" id="sizeSeg">
+          <button data-size="abs" class="on" title="Magnitude per unit mass, in m/s²">m/s²</button>
+          <button data-size="rest" title="Percentage of the restoring force at full swing, gA/L">% of gA/L</button>
+          <button data-size="g" title="Percentage of g">% of g</button>
+        </div>
+      </div>
       <table class="terms" id="terms">
-        <thead><tr><th>#</th><th>Term</th><th title="Main run">Main</th><th title="Comparison run">Comp.</th><th>Now (m/s²)</th></tr></thead>
+        <thead><tr><th>#</th><th>Term</th><th title="Main run">Main</th><th title="Comparison run">Comp.</th><th id="magHead">Now (m/s²)</th></tr></thead>
         <tbody></tbody>
       </table>
       <label>Friction law ④
@@ -133,6 +141,7 @@
         <input type="range" id="gam" min="-8" max="-1" step="0.05" value="-5">
       </label>
       <p class="note" id="fricFormula"></p>
+      <p class="note" id="sizeNote" hidden></p>
     </div>
   </aside>
 
