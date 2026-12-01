@@ -1,5 +1,5 @@
 // One integrated run of one model, with the measurements the page shows.
-import { MODELS, rk4, jacobi, restPoint, bearingOf, kinematics } from './physics.js';
+import { MODELS, rk4, jacobi, restPoint, bearingOf, kinematics, isPlanar } from './physics.js';
 
 export class Run {
   constructor(model, p, s0, h) {
@@ -55,8 +55,8 @@ export class Run {
   }
 
   position3() {
-    if (this.model === 'eq5') {
-      // eq (5) has no z; draw it on the sphere so the two bobs can be compared
+    if (isPlanar(this.model, this.p)) {
+      // with 3b off (eq (1), eq (5)) there is no z; draw it on the sphere so the two bobs can be compared
       const [x, y] = this.s;
       return [x, y, -Math.sqrt(Math.max(this.p.L ** 2 - x * x - y * y, 0))];
     }

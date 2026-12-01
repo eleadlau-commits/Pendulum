@@ -117,6 +117,9 @@
         <label>Main run<select id="mainModel"></select></label>
         <label>Comparison run<select id="ghostModel"></select></label>
       </div>
+      <p class="note contains"><span id="containsMain" class="main"></span><br><span id="containsGhost" class="ghost"></span></p>
+      <label class="chk lock"><input type="checkbox" id="energyLock"> Energy conserving (keeps ③b on)</label>
+      <p class="note">With ③b off the bob no longer follows the string's true geometry. The run then conserves a small-swing energy instead of the true one, and none at all if ⑤b or ⑥ is on.</p>
       <div class="sizeBar">
         <span>Show sizes as</span>
         <div class="seg small" id="sizeSeg">
@@ -170,7 +173,7 @@
     <div class="eq"><fn-math display>E.arrow = frac(f.arrow, m) + (0, 0, -g) + (C, 0, 0) + 2 Omega cos sigma (y.dot, -x.dot, 0) + 2 Omega sin sigma (0, -z.dot, y.dot) + c(stack(triangle.small, x))</fn-math></div>
     <table class="tt">
       <tr><td style="color:var(--t1)">①</td><td>gravity</td><td><fn-math>(0, 0, -g)</fn-math></td></tr>
-      <tr><td style="color:var(--t2)">②</td><td>constant centrifugal, horizontal part</td><td><fn-math>(C, 0, 0), quad C = Omega^2 abs(o.arrow) sin sigma cos sigma</fn-math></td></tr>
+      <tr><td style="color:var(--t2)">②h</td><td>constant centrifugal, horizontal part</td><td><fn-math>(C, 0, 0), quad C = Omega^2 abs(o.arrow) sin sigma cos sigma</fn-math></td></tr>
       <tr><td style="color:var(--t4)">④</td><td>friction</td><td><fn-math>frac(f.arrow, m)</fn-math>, law chosen in the panel</td></tr>
       <tr><td style="color:var(--t5a)">⑤a</td><td>Coriolis, vertical part of Ω</td><td><fn-math>2 Omega cos sigma (y.dot, -x.dot, 0)</fn-math></td></tr>
       <tr><td style="color:var(--t5b)">⑤b</td><td>Coriolis, horizontal part of Ω</td><td><fn-math>2 Omega sin sigma (0, -z.dot, y.dot)</fn-math></td></tr>
@@ -178,12 +181,34 @@
     </table>
     <p>③, the tension, is not in <fn-math>E.arrow</fn-math>. It is what the equations above add to <fn-math>E.arrow</fn-math> to keep the bob on the sphere: <fn-math>frac(T.arrow, m) = -frac(stack(triangle.small, x), L^2) (stack(triangle.small, x) cdot E.arrow + abs(v.arrow)^2)</fn-math>.</p>
 
-    <h3>Why the switches act on E only</h3>
-    <p>Switching a term off asks "what if this force did not exist?". The string must still hold the bob, so the term is removed from <fn-math>E.arrow</fn-math> and the tension is recomputed from what is left. That keeps the bob exactly on the sphere whatever is switched off. Deleting a piece of the final <fn-math>x.ddot</fn-math> expression instead would also delete part of the string's pull, so the result would no longer describe a bob on a string.</p>
+    <h3>Why most switches act on E only</h3>
+    <p>Switching off ②h, ④, ⑤a, ⑤b or ⑥ asks "what if this force did not exist?". The string must still hold the bob, so the term is removed from <fn-math>E.arrow</fn-math> and the tension is recomputed from what is left. That keeps the bob exactly on the sphere whatever is switched off.</p>
 
-    <h3>The two other models</h3>
-    <p><b>Equation (5)</b>, the brief's small-swing equation, keeps the restoring term, ⑤a and ②: <fn-math>x.ddot = -frac(g, L) x + 2 Omega cos sigma thin y.dot + C</fn-math>, <fn-math>y.ddot = -frac(g, L) y - 2 Omega cos sigma thin x.dot</fn-math>. ⑤b and ⑥ are not in it, so their switches are greyed out for it.</p>
-    <p><b>The brief's equation (4) as printed</b> uses the same <fn-math>E.arrow</fn-math> with the prefactor <fn-math>frac(1, L^2 + x^2 + y^2)</fn-math> and coefficients <fn-math>(L^2 + y^2 - x^2)</fn-math> and <fn-math>2 x y</fn-math>. It is here so you can watch it lose energy. With no spin and no friction it does not reduce to equation (3).</p>
+    <h3>Splitting ② and ③</h3>
+    <p>The brief's equations do not keep or drop whole terms ① to ⑥, so two of them are split.</p>
+    <ul>
+      <li><b>②v and ②h.</b> The constant centrifugal term has a vertical part ②v, which is always inside the measured <fn-math>g</fn-math> because a plumb line measures it that way, and a horizontal, southward part ②h, <fn-math>C = Omega^2 abs(o.arrow) sin sigma cos sigma</fn-math>, which moves the rest point. Only ②h has a switch.</li>
+      <li><b>③a and ③b.</b> The tension's leading horizontal part is the restoring pull ③a, <fn-math>-frac(g, L) (x, y)</fn-math>. Everything else the string does is ③b, the large-swing geometry: the height change, the centripetal term <fn-math>frac(x, z^2) K</fn-math> and the tilt of the string, which projects the other forces. It is of order <fn-math>epsilon^2 = (A / L)^2</fn-math> relative to ③a.</li>
+    </ul>
+    <p>Switching ③b off replaces the full equations by the small-swing ones, keeping only the horizontal parts of the other terms:</p>
+    <div class="eq"><fn-math display>x.ddot = -frac(g, L) x + E_x, quad y.ddot = -frac(g, L) y + E_y</fn-math></div>
+    <p>where <fn-math>E_x, E_y</fn-math> now leave out gravity and use the horizontal velocity in the friction law. The bob then no longer follows the sphere; it is drawn at the sphere's height only so the two bobs can be compared.</p>
+
+    <h3>The brief's equations as switch settings</h3>
+    <table class="tt members">
+      <tr><td></td><td>①</td><td>②v</td><td>②h</td><td>③a</td><td>③b</td><td>④</td><td>⑤a</td><td>⑤b</td><td>⑥</td></tr>
+      <tr><td>Exact</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td></tr>
+      <tr><td>(4), corrected</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td></td></tr>
+      <tr><td>(5)</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td></td><td>(✓)</td><td>✓</td><td></td><td></td></tr>
+      <tr><td>(3)</td><td>✓</td><td></td><td></td><td>✓</td><td>✓</td><td>✓</td><td></td><td></td><td></td></tr>
+      <tr><td>(1)/(2)</td><td>✓</td><td></td><td></td><td>✓</td><td></td><td>✓</td><td></td><td></td><td></td></tr>
+    </table>
+    <p>(5) as printed has no friction, because task 1 sets <fn-math>gamma = 0</fn-math>; the site lets you add it. Equation (2) is equation (1) written as four first-order equations, so it is the same model. ②v is in every equation that has Earth's rotation; in (1) and (3) Ω is absent altogether, so ②v is absent too, but the measured <fn-math>g</fn-math> is used either way.</p>
+    <p>Two of these presets differ from the brief's printed equations in a way you can only see with friction on. In (3) the brief adds friction straight to <fn-math>x.ddot</fn-math>; here, with ③b on, friction is projected along the string like every other force, which differs at order <fn-math>beta epsilon^2</fn-math>. With <fn-math>gamma = 0</fn-math> both presets are the brief's equations exactly (the tests check this).</p>
+    <p><b>Equation (4) as printed</b> is kept as a separate choice. It uses the same <fn-math>E.arrow</fn-math> with the prefactor <fn-math>frac(1, L^2 + x^2 + y^2)</fn-math> and coefficients <fn-math>(L^2 + y^2 - x^2)</fn-math> and <fn-math>2 x y</fn-math>, so it is not a switch setting of ours. With no spin and no friction it does not reduce to equation (3), and it does not conserve energy.</p>
+
+    <h3>Energy conserving</h3>
+    <p>With ③b on, the true Jacobi integral below is conserved (no friction). With ③b off, the run conserves the small-swing energy <fn-math>frac(1, 2) (x.dot^2 + y.dot^2) + frac(g, 2 L) (x^2 + y^2) - C x</fn-math> instead, but only if ⑤b and ⑥ are off too. ⑤b and ⑥ do no net work only because their vertical parts are balanced by the string; without ③b those vertical parts are dropped and the horizontal parts alone do work. The "Energy conserving" switch keeps ③b on for both runs.</p>
 
     <h3>The accuracy check</h3>
     <p>With no friction the Jacobi integral is conserved, because the Coriolis terms do no work and ①, ② and ⑥ have potentials:</p>
