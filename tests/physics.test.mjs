@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   makeParams, accelExact, accelEq4, accelEq5, rk4, jacobi, kinematics, forceTerms,
   tensionAccel, restPoint, initialState, theoryRateDegPerHour, SOLAR_OMEGA,
+  accelGeneral, accelEq1, accelEq3, presetOn,
 } from '../js/physics.js';
 import { Run } from '../js/sim.js';
 
@@ -73,7 +74,7 @@ test('rest point sits about 11 cm south at Paris', () => {
 test('measured precession rate matches Omega cos(sigma) to 0.5% at Paris', () => {
   const p = makeParams({ latitudeDeg: 48.846 });
   const s0 = initialState(p, { A: 3, bearingDeg: 0 });
-  const run = new Run('exact', p, s0, 0.02);
+  const run = new Run('general', p, s0, 0.02);
   for (let i = 0; i < 2 * 3600 / 0.02; i++) run.step();
   const rate = run.rate(10000);
   const th = theoryRateDegPerHour(p);
@@ -94,4 +95,42 @@ test('switching terms off never takes the bob off the sphere', () => {
     const s = integrate(initialState(p, { A: 20, kind: 'conicalCW' }), p, accelExact, 0.01, 100);
     assert.ok(s[0] ** 2 + s[1] ** 2 < p.L ** 2 && s.every(Number.isFinite));
   }
+});
+
+const rnd = () => [(Math.random() - 0.5) * 40, (Math.random() - 0.5) * 40, Math.random() - 0.5, Math.random() - 0.5];
+function sameAccel(p, f, g, tol = 1e-12) {
+  for (let i = 0; i < 200; i++) {
+    const s = rnd(), a = f(s, p), b = g(s, p);
+    assert.ok(Math.abs(a[0] - b[0]) < tol && Math.abs(a[1] - b[1]) < tol, `${a} vs ${b}`);
+  }
+}
+
+test('the eq (5) preset is the brief\'s equation (5), with friction', () => {
+  sameAccel(makeParams({ Omega: 1e-2, friction: 'quadComp', gammaOverM: 0.01, on: presetOn('eq5') }), accelGeneral, accelEq5);
+});
+
+test('the eq (1) preset is the brief\'s equation (1)', () => {
+  sameAccel(makeParams({ Omega: 1e-2, friction: 'quadComp', gammaOverM: 0.01, on: presetOn('eq1') }), accelGeneral, accelEq1);
+});
+
+test('the eq (3) preset is the brief\'s equation (3) when gamma = 0', () => {
+  sameAccel(makeParams({ Omega: 1e-2, on: presetOn('eq3') }), accelGeneral, accelEq3);
+});
+
+test('the corrected eq (4) preset differs from exact only by term 6', () => {
+  const p4 = makeParams({ Omega: 1e-2, on: presetOn('eq4') });
+  const pE = makeParams({ Omega: 1e-2, on: { t6: false } });
+  sameAccel(p4, accelGeneral, (s) => accelExact(s, pE));
+});
+
+test('with 3b off, the reduced energy is conserved unless 5b or 6 is on', () => {
+  const run = (on) => {
+    const p = makeParams({ Omega: 1e-3, on: { t3b: false, t2: false, ...on } }); // t2 off: at this Omega it would exceed g
+    const s0 = initialState(p, { A: 10, bearingDeg: 30 });
+    const s = integrate(s0, p, accelGeneral, 0.01, 600);
+    return Math.abs(jacobi(s, p) - jacobi(s0, p)) / (p.g * 100 / (2 * p.L));
+  };
+  assert.ok(run({ t5b: false, t6: false }) < 1e-9);
+  assert.ok(run({ t5b: true, t6: false }) > 1e-6);
+  assert.ok(run({ t5b: false, t6: true }) > 1e-6);
 });

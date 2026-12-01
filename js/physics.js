@@ -26,7 +26,7 @@ export const SIDEREAL_OMEGA = 2 * Math.PI / 86164.0905; // rad/s, the Earth's tr
 export const SOLAR_OMEGA = 2 * Math.PI / 86400;         // rad/s, the brief's value
 export const EARTH_RADIUS = 6.371e6;                    // m, |o| at the lab
 
-export const TOGGLEABLE = ['t2', 't4', 't5a', 't5b', 't6'];
+export const TOGGLEABLE = ['t2', 't3b', 't4', 't5a', 't5b', 't6'];
 
 export function makeParams(opts = {}) {
   const {
@@ -45,7 +45,7 @@ export function makeParams(opts = {}) {
     L, g, latitudeDeg, Omega, oNorm, friction, gammaOverM,
     sigma, cs, ss,
     C: Omega * Omega * oNorm * cs * ss, // horizontal (south) part of term 2
-    on: { t2: true, t4: true, t5a: true, t5b: true, t6: true, ...on },
+    on: { t2: true, t3b: true, t4: true, t5a: true, t5b: true, t6: true, ...on },
   };
 }
 
@@ -146,11 +146,69 @@ export function accelEq5(s, p) {
   return [ax, ay];
 }
 
+// The brief's equation (3): large swings, no Earth rotation. Exact for a
+// non-rotating Earth when gamma = 0; friction acts on the horizontal velocity
+// only and is added straight to xddot, as the brief writes it.
+export function accelEq3(s, p) {
+  const [x, y, xd, yd] = s;
+  const L2 = p.L * p.L, r2 = x * x + y * y, h2 = L2 - r2;
+  const cen = (L2 * (xd * xd + yd * yd) - (x * yd - y * xd) ** 2) / (L2 * h2);
+  const grav = (p.g / L2) * Math.sqrt(h2);
+  const f = frictionAccel([xd, yd, 0], p);
+  return [-x * cen - grav * x + f[0], -y * cen - grav * y + f[1]];
+}
+
+// The brief's equation (1) (and (2), the same equation as four first-order
+// ones): small swing, no Earth rotation.
+export function accelEq1(s, p) {
+  const [x, y, xd, yd] = s;
+  const w2 = p.g / p.L;
+  const f = frictionAccel([xd, yd, 0], p);
+  return [-w2 * x + f[0], -w2 * y + f[1]];
+}
+
+// Small-swing form: the tension is replaced by its leading part 3a, the
+// restoring pull -(g/L)(x, y), and only the horizontal parts of the other
+// terms are kept. This is what switching 3b off means. Friction acts on the
+// horizontal velocity, as in the brief's equations (1) and (5).
+export function accelSmall(s, p) {
+  const k = kinematics(s, p);
+  const { x, y, xd, yd } = k;
+  const T = forceTerms(k, p);
+  const f = frictionAccel([xd, yd, 0], p);
+  const w2 = p.g / p.L;
+  return [
+    -w2 * x + T.t2[0] + T.t5a[0] + T.t5b[0] + T.t6[0] + f[0],
+    -w2 * y + T.t2[1] + T.t5a[1] + T.t5b[1] + T.t6[1] + f[1],
+  ];
+}
+
+// One general model: every term has a switch, including 3b.
+export function accelGeneral(s, p) {
+  return p.on.t3b ? accelExact(s, p) : accelSmall(s, p);
+}
+
 export const MODELS = {
-  exact: { label: 'Exact (our equations)', accel: accelExact },
-  eq5: { label: 'Equation (5), small swing', accel: accelEq5 },
-  eq4: { label: "Brief's equation (4) as printed", accel: accelEq4 },
+  general: { label: 'Our equations', accel: accelGeneral },
+  eq4printed: { label: 'Equation (4) as printed', accel: accelEq4 },
 };
+
+// Is this run planar (no z of its own)? True when 3b is off.
+export function isPlanar(model, p) { return model === 'general' && !p.on.t3b; }
+
+// The brief's equations as switch settings of the general model.
+// Pieces: 2v vertical part of the constant centrifugal (always inside the
+// measured g); 2h its horizontal part (switch t2); 3a the leading restoring
+// pull (always on); 3b the large-swing geometry of the tension: height change,
+// centripetal, string tilt (switch t3b).
+export const PRESETS = {
+  exact: { label: 'Exact (everything)', on: {} , has: '① ②v ②h ③a ③b ④ ⑤a ⑤b ⑥' },
+  eq4: { label: 'Equation (4), corrected', on: { t6: false }, has: '① ②v ②h ③a ③b ④ ⑤a ⑤b' },
+  eq5: { label: 'Equation (5), small swing', on: { t3b: false, t5b: false, t6: false }, has: '① ②v ②h ③a ④ ⑤a' },
+  eq3: { label: 'Equation (3), large swing, no spin', on: { t2: false, t5a: false, t5b: false, t6: false }, has: '① ③a ③b ④' },
+  eq1: { label: 'Equation (1)/(2), small swing, no spin', on: { t2: false, t3b: false, t5a: false, t5b: false, t6: false }, has: '① ③a ④' },
+};
+export function presetOn(key) { return { t2: true, t3b: true, t4: true, t5a: true, t5b: true, t6: true, ...PRESETS[key].on }; }
 
 // Classical fourth-order Runge-Kutta, one step of size h.
 export function rk4(s, h, p, accel) {
@@ -168,10 +226,11 @@ export function rk4(s, h, p, accel) {
 // Jacobi integral per unit mass. With no friction it is conserved, because
 // the Coriolis terms do no work and terms 1, 2 and 6 have potentials:
 //   J = |v|^2/2 + g z - C x - (Omega^2/2) |triangle-x_perp|^2
-// (each of the last two only when its term is on). For equation (5) the
-// matching quantity is (xdot^2 + ydot^2)/2 + (g/2L)(x^2 + y^2) - C x.
-export function jacobi(s, p, model = 'exact') {
-  if (model === 'eq5') {
+// (each of the last two only when its term is on). With 3b off the matching
+// quantity is (xdot^2 + ydot^2)/2 + (g/2L)(x^2 + y^2) - C x. It is conserved
+// only when 5b and 6 are off too: without 3b their horizontal parts do work.
+export function jacobi(s, p, model = 'general') {
+  if (isPlanar(model, p)) {
     const [x, y, xd, yd] = s;
     return 0.5 * (xd * xd + yd * yd) + (p.g / (2 * p.L)) * (x * x + y * y) - (p.on.t2 ? p.C * x : 0);
   }
@@ -187,8 +246,8 @@ export function jacobi(s, p, model = 'exact') {
 }
 
 // Rest point (on the x axis, y = 0): where E is parallel to the string.
-export function restPoint(p, model = 'exact') {
-  if (model === 'eq5') return [p.on.t2 ? p.C * p.L / p.g : 0, 0];
+export function restPoint(p, model = 'general') {
+  if (isPlanar(model, p)) return [p.on.t2 ? p.C * p.L / p.g : 0, 0];
   let x = 0;
   for (let i = 0; i < 50; i++) {
     const z = -Math.sqrt(p.L * p.L - x * x);
@@ -220,7 +279,7 @@ export function theoryRateDegPerHour(p) {
 // speed that reaches A), 'conicalCW' / 'conicalCCW' (Bravais: a circle of
 // radius A, with the exact conical-pendulum speed).
 export function initialState(p, { A = 3, bearingDeg = 0, kind = 'release' } = {}) {
-  const [x0, y0] = restPoint(p, 'exact');
+  const [x0, y0] = restPoint(p, 'general');
   const b = bearingDeg * Math.PI / 180;
   const ux = -Math.cos(b), uy = Math.sin(b);       // unit vector along the bearing
   const px = -Math.cos(b + Math.PI / 2), py = Math.sin(b + Math.PI / 2); // 90 deg clockwise

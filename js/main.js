@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {
   makeParams, MODELS, initialState, kinematics, forceTerms, tensionAccel, theoryRateDegPerHour,
-  SIDEREAL_OMEGA, SOLAR_OMEGA, TOGGLEABLE,
+  SIDEREAL_OMEGA, SOLAR_OMEGA, TOGGLEABLE, PRESETS as EQ_PRESETS, presetOn, isPlanar, accelExact, accelSmall,
 } from './physics.js';
 import { Run, Series } from './sim.js';
 import { LabScene, TERM_KEYS, TERM_LABELS } from './scene3d.js';
@@ -14,17 +14,57 @@ const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n
 // ---------------------------------------------------------------- terms table
 const TERMS = [
   { k: 't1', name: 'Gravity', hint: 'straight down; always on', fixed: true },
-  { k: 't2', name: 'Centrifugal, constant', hint: 'points south; its vertical part is inside g' },
-  { k: 't3', name: 'Tension', hint: 'from the constraint; always on', fixed: true },
+  { k: 't2', name: 'Centrifugal, constant: horizontal part', hint: 'points south; the vertical part ②v is always inside g' },
+  { k: 't3', name: 'Tension: restoring pull', hint: 'the −(g/L)x of the small-swing equations; always on', fixed: true },
+  { k: 't3b', name: 'Tension: large-swing geometry', hint: 'height change, centripetal, string tilt. Size shown = what it adds to the acceleration' },
   { k: 't4', name: 'Friction', hint: 'choose the law below' },
   { k: 't5a', name: 'Coriolis, vertical Ω', hint: 'Ω cos σ: turns the swing' },
   { k: 't5b', name: 'Coriolis, horizontal Ω', hint: 'Ω sin σ: east–west and along the string' },
   { k: 't6', name: 'Centrifugal about the pivot', hint: 'about 10⁻⁸ g' },
 ];
-const NOT_IN_EQ5 = new Set(['t5b', 't6']);
+const ROW_LABEL = { t1: '①', t2: '②h', t3: '③a', t3b: '③b', t4: '④', t5a: '⑤a', t5b: '⑤b', t6: '⑥' };
+const ROW_COLOR = { t3b: 't3' };
 
-const on = { main: {}, ghost: {} };
-for (const k of TOGGLEABLE) { on.main[k] = true; on.ghost[k] = true; }
+const on = { main: presetOn('exact'), ghost: presetOn('eq5') };
+const runModel = (sel) => sel === 'eq4printed' ? 'eq4printed' : 'general';
+const sel = (run) => $(run === 'main' ? 'mainModel' : 'ghostModel');
+
+// Which switches a run cannot change. Printed (4) has its own geometry (3b
+// always in) and, like the brief, no term 6. The energy lock keeps 3b on.
+function locked(run, k) {
+  const v = sel(run).value;
+  if (v === 'none') return 'No comparison run';
+  if (v === 'eq4printed' && k === 't3b') return 'Printed (4) has its own large-swing geometry';
+  if (v === 'eq4printed' && k === 't6') return 'Not in equation (4)';
+  if (k === 't3b' && $('energyLock').checked) return 'Energy conserving is on';
+  return '';
+}
+
+// The preset that matches a run's switches, or 'custom'.
+function matchPreset(run) {
+  for (const key of Object.keys(EQ_PRESETS)) {
+    const want = presetOn(key);
+    if (TOGGLEABLE.every(k => want[k] === on[run][k])) return key;
+  }
+  return 'custom';
+}
+
+// The pieces a run contains, from its switches.
+function contains(run) {
+  const o = on[run], v = sel(run).value;
+  if (v === 'none') return '';
+  const parts = ['①'];
+  // 2v belongs with the Earth's rotation: listed when any Omega term is on
+  if (o.t2 || o.t5a || o.t5b || o.t6) parts.push('②v');
+  if (o.t2) parts.push('②h');
+  parts.push('③a');
+  if (o.t3b || v === 'eq4printed') parts.push(v === 'eq4printed' ? '③b (printed form)' : '③b');
+  if (o.t4 && $('friction').value !== 'none') parts.push('④');
+  if (o.t5a) parts.push('⑤a');
+  if (o.t5b) parts.push('⑤b');
+  if (o.t6 && v !== 'eq4printed') parts.push('⑥');
+  return parts.join(' ');
+}
 
 function buildTable() {
   const tb = $('terms').querySelector('tbody');
@@ -32,7 +72,7 @@ function buildTable() {
   for (const t of TERMS) {
     const tr = document.createElement('tr');
     tr.dataset.k = t.k;
-    tr.innerHTML = `<td class="num" style="color:var(--${t.k})">${TERM_LABELS[t.k]}</td>
+    tr.innerHTML = `<td class="num" style="color:var(--${ROW_COLOR[t.k] || t.k})">${ROW_LABEL[t.k]}</td>
       <td class="lbl">${t.name}<small>${t.hint}</small></td>
       <td><input type="checkbox" data-run="main" ${t.fixed ? 'checked disabled' : ''}></td>
       <td><input type="checkbox" data-run="ghost" ${t.fixed ? 'checked disabled' : ''}></td>
@@ -41,34 +81,55 @@ function buildTable() {
   }
   tb.addEventListener('change', (e) => {
     const cb = e.target; if (!cb.dataset.run) return;
-    on[cb.dataset.run][cb.closest('tr').dataset.k] = cb.checked;
+    const run = cb.dataset.run;
+    on[run][cb.closest('tr').dataset.k] = cb.checked;
+    if (sel(run).value !== 'eq4printed') sel(run).value = matchPreset(run);
+    syncTable();
     restart();
   });
   syncTable();
 }
 
 function syncTable() {
+  const lock = $('energyLock').checked;
+  for (const run of ['main', 'ghost']) {
+    if (lock) on[run].t3b = true;
+    // presets without 3b cannot be chosen while the energy lock is on
+    for (const o of sel(run).options) if (o.value === 'eq5' || o.value === 'eq1') o.disabled = lock;
+    if (sel(run).value !== 'eq4printed' && sel(run).value !== 'none') sel(run).value = matchPreset(run);
+  }
   for (const tr of $('terms').querySelectorAll('tbody tr')) {
     const k = tr.dataset.k;
+    if (TERMS.find(t => t.k === k).fixed) continue;
     for (const run of ['main', 'ghost']) {
       const cb = tr.querySelector(`input[data-run=${run}]`);
-      if (TERMS.find(t => t.k === k).fixed) continue;
-      const model = $(run === 'main' ? 'mainModel' : 'ghostModel').value;
-      const absent = model === 'eq5' && NOT_IN_EQ5.has(k);
-      cb.disabled = absent || model === 'none';
-      cb.checked = !absent && on[run][k];
-      cb.title = absent ? 'This term is not in equation (5)' : '';
+      const why = locked(run, k);
+      cb.disabled = !!why;
+      cb.title = why;
+      const v = sel(run).value;
+      cb.checked = v === 'none' ? false : (v === 'eq4printed' && k === 't3b') ? true : (v === 'eq4printed' && k === 't6') ? false : on[run][k];
     }
   }
+  $('containsMain').textContent = 'Main contains: ' + contains('main');
+  $('containsGhost').textContent = sel('ghost').value === 'none' ? '' : 'Comparison contains: ' + contains('ghost');
 }
 
 for (const id of ['mainModel', 'ghostModel']) {
-  const sel = $(id);
-  if (id === 'ghostModel') sel.add(new Option('None', 'none'));
-  for (const [k, m] of Object.entries(MODELS)) sel.add(new Option(m.label, k));
+  const s_ = $(id);
+  if (id === 'ghostModel') s_.add(new Option('None', 'none'));
+  for (const [k, m] of Object.entries(EQ_PRESETS)) s_.add(new Option(m.label, k));
+  s_.add(new Option('Custom switches', 'custom'));
+  s_.add(new Option(MODELS.eq4printed.label + ' (for comparison)', 'eq4printed'));
 }
 $('mainModel').value = 'exact';
 $('ghostModel').value = 'eq5';
+for (const run of ['main', 'ghost']) sel(run).addEventListener('change', () => {
+  const v = sel(run).value;
+  if (EQ_PRESETS[v]) on[run] = presetOn(v);
+  if (v === 'eq4printed') on[run] = { ...presetOn('eq4') };
+  syncTable();
+  restart();
+});
 
 // ---------------------------------------------------------------- inputs
 const PRESETS = {
@@ -129,7 +190,7 @@ $('bear').addEventListener('input', showOutputs);
 for (const id of ['kind', 'g', 'omega', 'friction']) $(id).addEventListener('change', () => { showOutputs(); restart(); });
 $('gam').addEventListener('input', showOutputs);
 $('gam').addEventListener('change', () => restart());
-for (const id of ['mainModel', 'ghostModel']) $(id).addEventListener('change', () => { syncTable(); restart(); });
+$('energyLock').addEventListener('change', () => { syncTable(); restart(); });
 
 let playing = true;
 $('play').addEventListener('click', () => { playing = !playing; $('play').textContent = playing ? 'Pause' : 'Play'; });
@@ -165,12 +226,13 @@ $('showArrows').addEventListener('change', renderLegend);
 const sim = {};
 
 function restart(rebuild = true) {
+  syncTable();
   const I = readInputs();
   const base = { L: I.L, g: I.g, latitudeDeg: I.lat, Omega: I.Omega, friction: I.friction, gammaOverM: I.gammaOverM };
-  const mm = $('mainModel').value, gm = $('ghostModel').value;
+  const mm = runModel($('mainModel').value), gm = $('ghostModel').value === 'none' ? 'none' : runModel($('ghostModel').value);
   const eff = (run, model) => {
     const o = { ...on[run] };
-    if (model === 'eq5') for (const k of NOT_IN_EQ5) o[k] = false;
+    if (model === 'eq4printed') { o.t3b = true; o.t6 = false; }
     return o;
   };
   const pMain = makeParams({ ...base, on: eff('main', mm) });
@@ -260,17 +322,17 @@ function readouts() {
   const fr = sim.I.friction !== 'none';
   cards.push(['Jacobi integral drift',
     fr ? '<span class="th">Friction is on, so it is not conserved.</span>' :
-    `<b class="main">${sig(m.jacobiDrift(sim.energyScale), 2)}</b>${ghostSpan(sig(g && g.jacobiDrift(sim.energyScale), 2))}<br><span class="th">Fraction of the swing energy. Exact model: integration error only.</span>`]);
+    `<b class="main">${sig(m.jacobiDrift(sim.energyScale), 2)}</b>${ghostSpan(sig(g && g.jacobiDrift(sim.energyScale), 2))}<br><span class="th">Fraction of the swing energy. ${jacobiNote()}</span>`]);
   if (g) {
     const a = m.position3(), b = g.position3();
-    cards.push(['Distance between the bobs', `<b>${sig(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), 3)} m</b><br><span class="th">Main: ${MODELS[m.model].label}. Comparison: ${MODELS[g.model].label}.</span>`]);
+    cards.push(['Distance between the bobs', `<b>${sig(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), 3)} m</b><br><span class="th">Main: ${sel('main').selectedOptions[0].text}. Comparison: ${sel('ghost').selectedOptions[0].text}.</span>`]);
   }
   $('readouts').innerHTML = cards.map(([h, v]) => `<div class="ro"><h3>${h}</h3><div class="v">${v}</div></div>`).join('');
 
   // live magnitudes
   const k = kinematics(m.s, p);
   const T = forceTerms(k, p);
-  const terms = { ...T, t3: tensionAccel(k, T.E, p) };
+  const terms = { ...T, t3: restoringOrTension(m, k, T), t3b: geometryPart(m.s, p) };
   for (const tr of $('terms').querySelectorAll('tbody tr')) {
     const key = tr.dataset.k;
     const a = terms[key];
@@ -279,6 +341,26 @@ function readouts() {
     tr.classList.toggle('off', !active);
     tr.querySelector('.mag').textContent = active ? fmtSize(mag) : 'off';
   }
+}
+
+// 3a with 3b off is the restoring pull -(g/L)(x, y, 0); with 3b on the full tension.
+function restoringOrTension(run, k, T) {
+  if (isPlanar(run.model, run.p)) return [-run.p.g / run.p.L * k.x, -run.p.g / run.p.L * k.y, 0];
+  return tensionAccel(k, T.E, run.p);
+}
+// What 3b adds: horizontal acceleration of the full equations minus the
+// small-swing ones, at the same state and with the same other terms.
+function geometryPart(s, p) {
+  const q = { ...p, on: { ...p.on, t3b: true } };
+  const a = accelExact(s, q), b = accelSmall(s, q);
+  return [a[0] - b[0], a[1] - b[1], 0];
+}
+function jacobiNote() {
+  const planar = (r) => r && isPlanar(r.model, r.p);
+  const leaky = (r) => planar(r) && (r.p.on.t5b || r.p.on.t6);
+  if (leaky(sim.main) || leaky(sim.ghost)) return 'With ③b off, ⑤b and ⑥ do work (their vertical parts are dropped), so the energy is not conserved: the drift is physics, not error.';
+  if (planar(sim.main) || planar(sim.ghost)) return 'With ③b off, J is the small-swing energy (ẋ² + ẏ²)/2 + g(x² + y²)/2L − Cx. Any drift is integration error.';
+  return 'Any drift is integration error.';
 }
 
 // ---------------------------------------------------------------- size units
@@ -338,8 +420,8 @@ function renderLegend() {
   if (view === 'globe') {
     items.push('<span><i style="background:#1d4ed8"></i>swing line now</span>', '<span><i style="background:#555"></i>swing line at the start</span>', '<span><i style="background:#c2560f"></i>north</span>');
   } else {
-    items.push(`<span><i style="background:var(--accent)"></i>${MODELS[$('mainModel').value].label}</span>`);
-    if ($('ghostModel').value !== 'none') items.push(`<span><i style="background:var(--ghost)"></i>${MODELS[$('ghostModel').value].label}</span>`);
+    items.push(`<span><i style="background:var(--accent)"></i>${sel('main').selectedOptions[0].text}</span>`);
+    if ($('ghostModel').value !== 'none') items.push(`<span><i style="background:var(--ghost)"></i>${sel('ghost').selectedOptions[0].text}</span>`);
     items.push('<span><i style="background:var(--mut)"></i>dashed: theory line</span>');
     if ($('showArrows').checked) items.push('<span>Arrows: length grows with log |a|</span>');
   }
@@ -378,8 +460,7 @@ function frame(now) {
     if (sim.bearing0 !== null) lab.setTheory(m.rest, sim.bearing0 + theoryRateDegPerHour(sim.pMain) * m.t / 3600);
     const k = kinematics(m.s, sim.pMain);
     const T = forceTerms(k, sim.pMain);
-    const terms = { ...T, t3: tensionAccel(k, T.E, sim.pMain) };
-    if (m.model === 'eq5') { terms.t3 = null; }
+    const terms = { ...T, t3: restoringOrTension(m, k, T) };
     lab.setArrows(pos, terms, $('showArrows').checked);
     lab.setFrameRotation(view === 'turn' ? sim.pMain.Omega * sim.pMain.cs * m.t : 0);
     lab.render(W / H);

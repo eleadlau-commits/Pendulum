@@ -7,7 +7,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 export const toV = (a) => new THREE.Vector3(a[1], a[2], a[0]);
 
 export const TERM_KEYS = ['t1', 't2', 't3', 't4', 't5a', 't5b', 't6'];
-export const TERM_LABELS = { t1: '①', t2: '②', t3: '③', t4: '④', t5a: '⑤a', t5b: '⑤b', t6: '⑥' };
+export const TERM_LABELS = { t1: '①', t2: '②h', t3: '③', t4: '④', t5a: '⑤a', t5b: '⑤b', t6: '⑥' };
 
 function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || '#888'; }
 
