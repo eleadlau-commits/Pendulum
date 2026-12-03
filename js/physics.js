@@ -278,7 +278,10 @@ export function theoryRateDegPerHour(p) {
 // bearing), 'push' (start at the rest point moving along the bearing with the
 // speed that reaches A), 'conicalCW' / 'conicalCCW' (Bravais: a circle of
 // radius A, with the exact conical-pendulum speed).
-export function initialState(p, { A = 3, bearingDeg = 0, kind = 'release' } = {}) {
+// 'releaseSide': let go at amplitude A along the bearing with a sideways
+// speed vPerp (m/s), positive = 90 deg clockwise from the bearing seen from
+// above. This makes the slightly elliptical swing that shows Airy precession.
+export function initialState(p, { A = 3, bearingDeg = 0, kind = 'release', vPerp = 0 } = {}) {
   const [x0, y0] = restPoint(p, 'general');
   const b = bearingDeg * Math.PI / 180;
   const ux = -Math.cos(b), uy = Math.sin(b);       // unit vector along the bearing
@@ -294,5 +297,6 @@ export function initialState(p, { A = 3, bearingDeg = 0, kind = 'release' } = {}
     const sgn = kind === 'conicalCW' ? 1 : -1;
     return [x0 + A * ux, y0 + A * uy, sgn * v * px, sgn * v * py];
   }
+  if (kind === 'releaseSide') return [x0 + A * ux, y0 + A * uy, vPerp * px, vPerp * py];
   return [x0 + A * ux, y0 + A * uy, 0, 0];
 }

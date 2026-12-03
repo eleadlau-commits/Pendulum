@@ -138,6 +138,7 @@ const PRESETS = {
   equator: { lat: 0, L: 67, A: 3 },
   sydney: { lat: -33.87, L: 67, A: 3 },
   short: { lat: 48.846, L: 2, A: 0.15 },
+  airy: { lat: 48.846, L: 67, A: 3, kind: 'releaseSide', vPerp: 0.1, main: 'eq3', ghost: 'none' },
 };
 
 function readInputs() {
@@ -149,7 +150,7 @@ function readInputs() {
   return {
     lat, L, A, g: +$('g').value || 9.81,
     Omega: $('omega').value === 'solar' ? SOLAR_OMEGA : SIDEREAL_OMEGA,
-    kind: $('kind').value, bearing: +$('bear').value, friction: fr, gammaOverM: fr === 'none' ? 0 : gam,
+    kind: $('kind').value, vPerp: +$('vPerp').value || 0, bearing: +$('bear').value, friction: fr, gammaOverM: fr === 'none' ? 0 : gam,
   };
 }
 
@@ -171,6 +172,7 @@ function showOutputs() {
     quadComp: "The brief's form: f_i/m = −(γ/m) |v_i| v_i for each axis. It depends on the axes.",
   };
   $('fricFormula').textContent = F[fr];
+  $('vPerpWrap').hidden = $('kind').value !== 'releaseSide';
 }
 
 $('preset').addEventListener('change', () => {
@@ -178,6 +180,12 @@ $('preset').addEventListener('change', () => {
   if (!p) return;
   $('lat').value = p.lat; $('L').value = p.L; $('A').value = p.A;
   $('A').max = Math.min(30, 0.9 * p.L);
+  if (p.kind) { $('kind').value = p.kind; $('vPerp').value = p.vPerp; }
+  if (p.main) {
+    $('mainModel').value = p.main; on.main = presetOn(p.main);
+    $('ghostModel').value = p.ghost;
+    if ($('energyLock').checked && !on.main.t3b) $('energyLock').checked = false;
+  }
   showOutputs(); restart(true);
 });
 for (const id of ['lat', 'L', 'A']) $(id).addEventListener('input', () => {
@@ -187,6 +195,7 @@ for (const id of ['lat', 'L', 'A']) $(id).addEventListener('input', () => {
 });
 for (const id of ['lat', 'L', 'A', 'bear']) $(id).addEventListener('change', () => restart(id !== 'bear'));
 $('bear').addEventListener('input', showOutputs);
+$('vPerp').addEventListener('change', () => restart());
 for (const id of ['kind', 'g', 'omega', 'friction']) $(id).addEventListener('change', () => { showOutputs(); restart(); });
 $('gam').addEventListener('input', showOutputs);
 $('gam').addEventListener('change', () => restart());
@@ -237,7 +246,7 @@ function restart(rebuild = true) {
   };
   const pMain = makeParams({ ...base, on: eff('main', mm) });
   const pGhost = makeParams({ ...base, on: eff('ghost', gm) });
-  const s0 = initialState(pMain, { A: I.A, bearingDeg: I.bearing, kind: I.kind });
+  const s0 = initialState(pMain, { A: I.A, bearingDeg: I.bearing, kind: I.kind, vPerp: I.vPerp });
   const T0 = 2 * Math.PI * Math.sqrt(I.L / I.g);
   const h = Math.min(0.02, T0 / 800);
   Object.assign(sim, {
@@ -251,7 +260,7 @@ function restart(rebuild = true) {
   });
   sim.sPlaneMain.reset(0); sim.sPlaneGhost.reset(0);
   sim.sJac.reset(T0 / 4); sim.sSep.reset(T0 / 4);
-  sim.bearing0 = (I.kind === 'release' || I.kind === 'push') ? I.bearing % 180 : null;
+  sim.bearing0 = (I.kind === 'release' || I.kind === 'push' || I.kind === 'releaseSide') ? I.bearing % 180 : null;
   if (rebuild || !lab.built) {
     lab.build(I.L, I.A, sim.main.rest);
     lab.setCamera(camKind, sim.main.rest);
@@ -303,7 +312,7 @@ const sig = (v, n = 4) => (v === null || !Number.isFinite(v)) ? '–' : (Math.ab
 
 function readouts() {
   const m = sim.main, g = sim.ghost, p = sim.pMain;
-  const th = theoryRateDegPerHour(p);
+  const th = foucaultRate(p);
   const rate = (r) => r.rate();
   const full = Math.abs(th) > 1e-9 ? 360 / Math.abs(th) : Infinity;
   const ghostSpan = (txt) => g ? ` <span class="ghost">· ${txt}</span>` : '';
@@ -311,7 +320,7 @@ function readouts() {
   const cards = [];
   cards.push(['Swing direction turns at',
     conical ? '<span class="th">Not defined for a conical start: watch the orbit instead.</span>' :
-    `<b class="main">${sig(rate(m))}</b>${ghostSpan(sig(g && rate(g)))} °/h<br><span class="th">Theory Ω sin λ = ${sig(th)} °/h, one full turn in ${Number.isFinite(full) ? sig(full, 3) + ' h' : 'never'}. Positive = clockwise from above.</span>`]);
+    `<b class="main">${sig(rate(m))}</b>${ghostSpan(sig(g && rate(g)))} °/h<br><span class="th">${th === 0 ? '⑤a is off, so Foucault predicts no turning; any turning here is from the shape of the swing (Airy).' : `Theory Ω sin λ = ${sig(th)} °/h, one full turn in ${sig(full, 3)} h.`} Positive = clockwise from above.</span>`]);
   cards.push(['Swing period',
     `<b class="main">${sig(m.period(), 6)}</b>${ghostSpan(sig(g && g.period(), 6))} s<br><span class="th">Small-swing 2π√(L/g) = ${sig(sim.T0, 6)} s</span>`]);
   const last = (r) => r.turns.length ? r.turns[r.turns.length - 1].r : null;
@@ -363,6 +372,9 @@ function jacobiNote() {
   return 'Any drift is integration error.';
 }
 
+// The Foucault rate Omega sin(lambda) comes from term 5a; with 5a off it is 0.
+function foucaultRate(p) { return p.on.t5a ? theoryRateDegPerHour(p) : 0; }
+
 // ---------------------------------------------------------------- size units
 // 'abs': m/s^2. 'rest': percentage of g A / L, the horizontal restoring force
 // per unit mass at full swing, the reference used in the approximations
@@ -403,8 +415,8 @@ function charts() {
   const plane = [{ t: tt(sim.sPlaneMain.t), v: sim.sPlaneMain.v.map(x => x[0]), color: main }];
   if (showG) plane.push({ t: tt(sim.sPlaneGhost.t), v: sim.sPlaneGhost.v.map(x => x[0]), color: ghost });
   if (sim.bearing0 !== null && sim.sPlaneMain.t.length) {
-    const b0 = sim.main.turns[0].bearing - theoryRateDegPerHour(sim.pMain) * sim.main.turns[0].t / 3600;
-    const th = theoryRateDegPerHour(sim.pMain) / 3600;
+    const b0 = sim.main.turns[0].bearing - foucaultRate(sim.pMain) * sim.main.turns[0].t / 3600;
+    const th = foucaultRate(sim.pMain) / 3600;
     plane.push({ t: [0, t / u], v: [b0, b0 + th * t], color: mut, dash: [5, 4], width: 1.2 });
   }
   drawChart($('chPlane'), plane, { xLabel: `time (${us})`, yLabel: 'bearing (°)' });
@@ -457,7 +469,7 @@ function frame(now) {
     lab.syncDots(lab.dotsMain, m.turns, true);
     if (sim.ghost) lab.syncDots(lab.dotsGhost, sim.ghost.turns, showG); else lab.dotsGhost.pts.visible = false;
     lab.theory.visible = sim.bearing0 !== null;
-    if (sim.bearing0 !== null) lab.setTheory(m.rest, sim.bearing0 + theoryRateDegPerHour(sim.pMain) * m.t / 3600);
+    if (sim.bearing0 !== null) lab.setTheory(m.rest, sim.bearing0 + foucaultRate(sim.pMain) * m.t / 3600);
     const k = kinematics(m.s, sim.pMain);
     const T = forceTerms(k, sim.pMain);
     const terms = { ...T, t3: restoringOrTension(m, k, T) };

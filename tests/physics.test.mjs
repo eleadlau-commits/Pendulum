@@ -134,3 +134,15 @@ test('with 3b off, the reduced energy is conserved unless 5b or 6 is on', () => 
   assert.ok(run({ t5b: true, t6: false }) > 1e-6);
   assert.ok(run({ t5b: false, t6: true }) > 1e-6);
 });
+
+test('Airy precession: eq (3) with a sideways push turns at (3/8) A v / L^2, in the sense of the orbit', () => {
+  for (const v of [0.1, -0.1]) {
+    const p = makeParams({ on: presetOn('eq3') });
+    const s0 = initialState(p, { A: 3, bearingDeg: 0, kind: 'releaseSide', vPerp: v });
+    const run = new Run('general', p, s0, 0.02);
+    for (let i = 0; i < 3600 / 0.02; i++) run.step();
+    const airy = 3 / 8 * 3 * v / (p.L * p.L) * 180 / Math.PI * 3600; // b = v / omega, so omega a b = A v
+    const rate = run.rate(10000);
+    assert.ok(Math.abs(rate / airy - 1) < 0.05, `rate ${rate} vs Airy ${airy}`);
+  }
+});
