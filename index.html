@@ -76,6 +76,7 @@
           <option value="equator">Equator (0°, 67 m)</option>
           <option value="sydney">Sydney (33.87° S, 67 m)</option>
           <option value="short">Lab demo (48.85° N, 2 m)</option>
+          <option value="airy">Airy demo: eq (3), no spin, 3 m, push 0.1 m/s</option>
           <option value="custom">Custom</option>
         </select>
       </label>
@@ -92,9 +93,13 @@
         <select id="kind">
           <option value="release" selected>Released from rest</option>
           <option value="push">Pushed through the centre</option>
+          <option value="releaseSide">Released with a sideways push</option>
           <option value="conicalCW">Bravais: conical, clockwise</option>
           <option value="conicalCCW">Bravais: conical, anticlockwise</option>
         </select>
+      </label>
+      <label id="vPerpWrap" hidden>Sideways push v⊥ (m/s, + = clockwise from above)
+        <input type="number" id="vPerp" value="0.1" step="0.01">
       </label>
       <label>Starting direction (compass bearing) <output id="bearOut"></output>
         <input type="range" id="bear" min="0" max="179" step="1" value="0">
